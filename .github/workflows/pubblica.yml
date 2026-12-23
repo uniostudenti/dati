@@ -1,0 +1,43 @@
+name: Pubblica i dati
+on:
+  schedule: [{cron: '47 * * * *'}]   # ogni ora: nei repository pubblici i minuti di GitHub sono gratis
+  workflow_dispatch: {}
+  push: {branches: [main], paths: ['raccogli.py', '.github/workflows/pubblica.yml']}
+permissions: {contents: write, pages: write, id-token: write}
+concurrency: {group: pubblica, cancel-in-progress: false}
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: {name: github-pages, url: 'https://unioapp.it/dati/stato.json'}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Riprendi i file che sono online adesso
+        uses: actions/cache/restore@v5
+        with: {path: sito, key: 'sito-${{ github.run_id }}-${{ github.run_attempt }}', restore-keys: sito-}
+      - name: Copia dal server solo i file cambiati
+        id: raccogli
+        run: python3 raccogli.py sito
+      - name: Prepara la pubblicazione
+        if: steps.raccogli.outputs.pubblica == 'si'
+        uses: actions/upload-pages-artifact@v5
+        with: {path: sito}
+      - name: Pubblica
+        id: pubblica
+        if: steps.raccogli.outputs.pubblica == 'si'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Riprova, se GitHub ha avuto un intoppo
+        if: steps.pubblica.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+      - name: Ricorda che cosa è online
+        if: steps.raccogli.outputs.pubblica == 'si'
+        uses: actions/cache/save@v5
+        with: {path: sito, key: 'sito-${{ github.run_id }}-${{ github.run_attempt }}'}
+      - name: Un segno di vita al mese (GitHub spegne i programmi dei repository pubblici fermi da 60 giorni)
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -lt 2592000 ]; then exit 0; fi
+          date -u +%F > segno-di-vita.txt
+          git add segno-di-vita.txt
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m 'Segno di vita mensile'
+          git push -q
