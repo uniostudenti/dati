@@ -2,7 +2,7 @@ name: Pubblica i dati
 on:
   schedule: [{cron: '47 * * * *'}]   # ogni ora: nei repository pubblici i minuti di GitHub sono gratis
   workflow_dispatch: {}
-  push: {branches: [main], paths: ['raccogli.py', '.github/workflows/pubblica.yml']}
+  push: {branches: [main], paths: ['raccogli.py', 'fissi/**', '.github/workflows/pubblica.yml']}
 permissions: {contents: write, pages: write, id-token: write}
 concurrency: {group: pubblica, cancel-in-progress: false}
 jobs:

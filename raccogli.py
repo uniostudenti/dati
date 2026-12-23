@@ -10,6 +10,7 @@ import concurrent.futures, gzip, hashlib, json, os, re, sys, time, urllib.error,
 SERVER = os.environ.get('UNIO_SERVER', 'https://fpngzvadezjcqvnfzcfk.supabase.co/storage/v1/object/public/orari/')
 SINGOLI = ['notizie/notizie.json', 'bandi/bandi.json', 'eventi/eventi.json', 'eventi-citta/eventi-citta.json',
            'unipi-orari/unipi-orari.json', 'promemoria/promemoria.json', 'scioperi/scioperi.json', 'tasse/tasse.json', 'luoghi/luoghi.json']
+FISSI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fissi')   # elenchi scritti a mano e riletti da una persona (gli sconti)
 PAGINE = {'index.html': '<!doctype html><title>UNIO</title><meta http-equiv="refresh" content="0;url=/">\n',
           '404.html': '<!doctype html><title>Non trovato</title>\n'}
 PAUSA = float(os.environ.get('UNIO_PAUSA', 5))
@@ -71,6 +72,22 @@ class Cartella:
         return True
 
 
+def fissi(cartella):
+    """I file della cartella fissi/ di questo repository escono con lo stesso percorso: non passano dal server."""
+    for dove, _, file in os.walk(FISSI):
+        for f in file:
+            with open(os.path.join(dove, f), 'rb') as x:
+                dati = x.read()
+            nome = os.path.relpath(os.path.join(dove, f), FISSI).replace(os.sep, '/')
+            try:
+                json.loads(dati)
+            except ValueError as e:
+                cartella.problemi.append(f'fissi/{nome}: {e}')
+                continue
+            if cartella.leggi(nome) != dati:
+                cartella.scrivi(nome, dati)
+
+
 def bus(cartella):
     """versione.json esce solo insieme al file di orari che nomina. Il file precedente resta un altro giro, per chi sta scaricando adesso."""
     vecchia = cartella.leggi('bus/versione.json')
@@ -119,6 +136,7 @@ def main(radice):
             cartella.scrivi(nome, testo.encode())
     for nome in SINGOLI:
         cartella.aggiorna(nome)
+    fissi(cartella)
     bus(cartella)
     # stato.json dice quando è stata aggiornata ogni fonte: chi non è arrivato tutto si riprova al giro dopo
     vecchio = json.loads(cartella.leggi('stato.json') or b'{}')
